@@ -670,22 +670,22 @@
             sceneCtx.translate(cx, cy);
             sceneCtx.rotate(ang);
 
-            // Sombra sutil entre pétalas para dar volume realista
-            sceneCtx.shadowColor = "rgba(28, 12, 6, 0.36)";
-            sceneCtx.shadowBlur = Math.max(2, len * 0.14);
-            sceneCtx.shadowOffsetX = -len * 0.04;
-            sceneCtx.shadowOffsetY = wid * 0.06;
+            // Sombra sutil entre pétalas para dar volume realista e suave
+            sceneCtx.shadowColor = "rgba(38, 18, 10, 0.22)";
+            sceneCtx.shadowBlur = Math.max(3, len * 0.20);
+            sceneCtx.shadowOffsetX = -len * 0.03;
+            sceneCtx.shadowOffsetY = wid * 0.04;
 
             // Iluminação direcional realista baseada no ângulo da pétala
             const lightAlign = Math.cos(ang + 0.85) * 0.5 + 0.5;
             const pg = sceneCtx.createLinearGradient(0, -wid * 0.45, len, wid * 0.25);
-            const innerCol = baseC.map(v => v * p.shade * (0.58 + p.layerNorm * 0.28 + lightAlign * 0.14));
-            const midCol = mixRgb(innerCol, edgeC, 0.58 + lightAlign * 0.16);
-            const outerCol = edgeC.map(v => Math.min(255, v * p.shade * (0.94 + lightAlign * 0.18)));
-            pg.addColorStop(0, rgbStr(innerCol, 0.98));
-            pg.addColorStop(0.32, rgbStr(innerCol.map(v => v * 0.92), 0.97));
-            pg.addColorStop(0.72, rgbStr(midCol, 0.96));
-            pg.addColorStop(1, rgbStr(outerCol, 0.99));
+            const innerCol = baseC.map(v => v * p.shade * (0.64 + p.layerNorm * 0.24 + lightAlign * 0.12));
+            const midCol = mixRgb(innerCol, edgeC, 0.54 + lightAlign * 0.16);
+            const outerCol = edgeC.map(v => Math.min(255, v * p.shade * (0.94 + lightAlign * 0.14)));
+            pg.addColorStop(0, rgbStr(innerCol, 0.94));
+            pg.addColorStop(0.35, rgbStr(innerCol.map(v => v * 0.95), 0.92));
+            pg.addColorStop(0.72, rgbStr(midCol, 0.92));
+            pg.addColorStop(1, rgbStr(outerCol, 0.96));
 
             sceneCtx.fillStyle = pg;
             sceneCtx.beginPath();
@@ -699,8 +699,8 @@
             sceneCtx.shadowColor = "transparent";
 
             // Veios orgânicos sutis irradiando da base da pétala
-            sceneCtx.strokeStyle = rgbStr(innerCol.map(v => v * 0.72), 0.24);
-            sceneCtx.lineWidth = Math.max(0.45, scale * 0.55);
+            sceneCtx.strokeStyle = rgbStr(innerCol.map(v => v * 0.78), 0.13);
+            sceneCtx.lineWidth = Math.max(0.4, scale * 0.45);
             sceneCtx.beginPath();
             for (const vOff of [-0.36, -0.14, 0.12, 0.35]) {
               sceneCtx.moveTo(len * 0.06, 0);
@@ -708,9 +708,9 @@
             }
             sceneCtx.stroke();
 
-            // Rim light dourado (luz de recorte) na borda da pétala
-            sceneCtx.strokeStyle = rgbStr([255, 246, 228], 0.18 + p.layerNorm * 0.20 + lightAlign * 0.12);
-            sceneCtx.lineWidth = Math.max(0.55, scale * 0.8);
+            // Rim light dourado suave (luz de recorte) na borda da pétala
+            sceneCtx.strokeStyle = rgbStr([255, 246, 228], 0.11 + p.layerNorm * 0.13 + lightAlign * 0.08);
+            sceneCtx.lineWidth = Math.max(0.45, scale * 0.65);
             sceneCtx.beginPath();
             sceneCtx.moveTo(len * 0.18, -wid * 0.46 + wobble * 0.5);
             sceneCtx.bezierCurveTo(len * 0.62, -wid * 0.82 - wobble * 0.5, len * 0.94, -wid * 0.45, len, 0);
@@ -900,9 +900,9 @@
           const y2 = fracOriginY + Math.sin(fracAngle + spread) * rayLen;
 
           const rg = sceneCtx.createLinearGradient(fracOriginX, fracOriginY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
-          const hueShift = i % 3 === 0 ? "rgba(255, 224, 178, 0.09)" : i % 3 === 1 ? "rgba(255, 192, 134, 0.07)" : "rgba(218, 228, 255, 0.06)";
+          const hueShift = i % 3 === 0 ? "rgba(255, 224, 178, 0.06)" : i % 3 === 1 ? "rgba(255, 192, 134, 0.045)" : "rgba(218, 228, 255, 0.035)";
           rg.addColorStop(0, hueShift);
-          rg.addColorStop(0.55, "rgba(255, 206, 152, 0.03)");
+          rg.addColorStop(0.55, "rgba(255, 206, 152, 0.02)");
           rg.addColorStop(1, "rgba(0, 0, 0, 0)");
 
           sceneCtx.fillStyle = rg;
@@ -915,21 +915,25 @@
         }
         sceneCtx.restore();
 
-        // Gera bloom suave em baixa resolução
+        // Gera bloom suave e aveludado em baixa resolução
         bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
-        bloomCtx.filter = "blur(8px)";
+        bloomCtx.filter = "blur(14px)";
         bloomCtx.drawImage(sceneCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
         bloomCtx.filter = "none";
 
-        // Composição final no canvas principal
+        // Composição final no canvas principal com leve suavização óptica
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.fillStyle = "#000000";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        ctx.filter = "blur(0.45px) brightness(1.03)";
         ctx.drawImage(sceneCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
 
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = 0.36;
         ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
         ctx.restore();
       }
