@@ -627,174 +627,376 @@
           }
         }
 
-        // 4. FLORES ULTRA-DETALHADAS (desabrochar procedural camada por camada)
+        // 4. FLORES ULTRA-DETALHADAS (4 camadas com balanço suave e desabrochar procedural)
         for (let fi = 0; fi < sortedFlowers.length; fi++) {
           const f = sortedFlowers[fi];
-          const flowerDelay = 0.85 + (fi / sortedFlowers.length) * 1.55;
-          const flowerProg = easeOutCubic((t - flowerDelay) / 1.0);
+          const delay = 0.75 + (fi / sortedFlowers.length) * 1.05;
+          const flowerProg = easeOutBack((t - delay) / 0.9);
           if (flowerProg <= 0.01) continue;
 
-          const gust = 0.55 + 0.45 * Math.sin(t * 0.55 + f.x * 0.008);
-          const swayX = Math.sin(t * 0.95 + f.phase * 0.4 + f.y * 0.004) * 5.2 * gust;
-          const swayY = Math.cos(t * 0.7 + f.phase * 0.25) * 2.2 * gust;
-          const cx = offsetX + (f.x + swayX) * scale;
-          const cy = offsetY + (f.y + swayY) * scale;
-          const [baseC, edgeC] = PETAL_COLORS[f.sort];
+          const baseCol = PETAL_COLORS[f.sort][0];
+          const edgeCol = PETAL_COLORS[f.sort][1];
+          const windX = Math.sin(t * 1.05 + f.phase) * 3.2;
+          const windY = Math.cos(t * 0.85 + f.phase * 1.2) * 1.8;
+          const fx = offsetX + (f.x + windX) * scale;
+          const fy = offsetY + (f.y + windY) * scale;
 
-          // Sombra de oclusão ambiental sob cada flor
-          const ao = sceneCtx.createRadialGradient(cx, cy, f.size * 0.1 * scale, cx, cy, f.size * 1.25 * scale * flowerProg);
-          ao.addColorStop(0, `rgba(0, 0, 0, ${0.52 * flowerProg})`);
-          ao.addColorStop(1, "rgba(0, 0, 0, 0)");
-          sceneCtx.fillStyle = ao;
+          sceneCtx.save();
+          sceneCtx.translate(fx, fy);
+          sceneCtx.scale(flowerProg, flowerProg);
+
+          // Sombra suave de profundidade sob cada flor
+          const aoGrad = sceneCtx.createRadialGradient(0, 0, f.size * 0.12 * scale, 0, 0, f.size * 1.15 * scale);
+          aoGrad.addColorStop(0, "rgba(0, 0, 0, 0.36)");
+          aoGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          sceneCtx.fillStyle = aoGrad;
           sceneCtx.beginPath();
-          sceneCtx.arc(cx, cy, f.size * 1.25 * scale * flowerProg, 0, Math.PI * 2);
+          sceneCtx.arc(0, 0, f.size * 1.15 * scale, 0, Math.PI * 2);
           sceneCtx.fill();
 
+          // Pétalas camada por camada (de fora para dentro)
           for (const p of f.petals) {
-            const pProg = easeOutBack((t - flowerDelay - p.layer * 0.11) / 0.72);
-            if (pProg <= 0.02) continue;
-            const ang = p.angle + (1 - clamp(pProg, 0, 1)) * 0.35 + Math.sin(t * 1.15 + f.phase + p.layer * 0.55 + p.wavePhase) * (0.045 + 0.05 * gust * ((p.layer + 1) / p.totalLayers));
-            const len = p.len * scale * clamp(pProg, 0, 1.06) * (1 + Math.sin(t * 1.4 + p.wavePhase) * 0.03 * gust);
-            const wid = p.wid * scale * clamp(pProg, 0, 1.06);
-            const wobble = Math.sin(p.wavePhase + t * 1.6) * wid * 0.11;
+            const pDelay = delay + (p.layer / p.totalLayers) * 0.25;
+            const pProg = easeOutCubic((t - pDelay) / 0.65);
+            if (pProg <= 0.01) continue;
+
+            const sway = Math.sin(t * 1.35 + p.wavePhase + f.phase) * (0.045 + p.layerNorm * 0.025);
+            const len = p.len * scale * (0.55 + 0.45 * pProg);
+            const wid = p.wid * scale * (0.55 + 0.45 * pProg);
 
             sceneCtx.save();
-            sceneCtx.translate(cx, cy);
-            sceneCtx.rotate(ang);
+            sceneCtx.rotate(p.angle + sway);
+            sceneCtx.globalAlpha = clamp(pProg, 0, 1);
 
-            // Sombra sutil entre pétalas para dar volume realista e suave
-            sceneCtx.shadowColor = "rgba(38, 18, 10, 0.22)";
-            sceneCtx.shadowBlur = Math.max(3, len * 0.20);
-            sceneCtx.shadowOffsetX = -len * 0.03;
-            sceneCtx.shadowOffsetY = wid * 0.04;
-
-            // Iluminação direcional realista baseada no ângulo da pétala
-            const lightAlign = Math.cos(ang + 0.85) * 0.5 + 0.5;
-            const pg = sceneCtx.createLinearGradient(0, -wid * 0.45, len, wid * 0.25);
-            const innerCol = baseC.map(v => v * p.shade * (0.64 + p.layerNorm * 0.24 + lightAlign * 0.12));
-            const midCol = mixRgb(innerCol, edgeC, 0.54 + lightAlign * 0.16);
-            const outerCol = edgeC.map(v => Math.min(255, v * p.shade * (0.94 + lightAlign * 0.14)));
-            pg.addColorStop(0, rgbStr(innerCol, 0.94));
-            pg.addColorStop(0.35, rgbStr(innerCol.map(v => v * 0.95), 0.92));
-            pg.addColorStop(0.72, rgbStr(midCol, 0.92));
-            pg.addColorStop(1, rgbStr(outerCol, 0.96));
+            const pg = sceneCtx.createLinearGradient(0, 0, len, 0);
+            const innerTone = mixRgb(baseCol, [90, 46, 30], 0.22 * (1 - p.layerNorm));
+            pg.addColorStop(0, rgbStr(innerTone, 0.92 * p.shade));
+            pg.addColorStop(0.55, rgbStr(baseCol, 0.95 * p.shade));
+            pg.addColorStop(1, rgbStr(edgeCol, 0.92));
 
             sceneCtx.fillStyle = pg;
             sceneCtx.beginPath();
             sceneCtx.moveTo(0, 0);
-            sceneCtx.bezierCurveTo(len * 0.35, -wid + wobble, len * 0.90, -wid * 0.82 - wobble, len * 0.99, -wid * 0.06);
-            sceneCtx.quadraticCurveTo(len * 1.04, 0, len * 0.99, wid * 0.06);
-            sceneCtx.bezierCurveTo(len * 0.90, wid * 0.82 + wobble, len * 0.35, wid - wobble, 0, 0);
+            sceneCtx.bezierCurveTo(len * 0.28, -wid * 0.95, len * 0.85, -wid * 0.82, len, 0);
+            sceneCtx.bezierCurveTo(len * 0.85, wid * 0.82, len * 0.28, wid * 0.95, 0, 0);
             sceneCtx.fill();
 
-            // Desliga sombra para os veios e reflexos internos
-            sceneCtx.shadowColor = "transparent";
-
-            // Veios orgânicos sutis irradiando da base da pétala
-            sceneCtx.strokeStyle = rgbStr(innerCol.map(v => v * 0.78), running ? 0.13 : 0.22);
-            sceneCtx.lineWidth = Math.max(0.35, scale * (running ? 0.45 : 0.35));
-            sceneCtx.beginPath();
-            const veinOffsets = running ? [-0.36, -0.14, 0.12, 0.35] : [-0.52, -0.34, -0.18, -0.04, 0.10, 0.24, 0.38, 0.52];
-            for (const vOff of veinOffsets) {
-              sceneCtx.moveTo(len * 0.06, 0);
-              sceneCtx.quadraticCurveTo(len * 0.45, wid * vOff * 0.65, len * 0.88, wid * vOff * 1.15);
-            }
+            // Contorno dourado suave (rim light)
+            sceneCtx.strokeStyle = rgbStr([255, 240, 218], running ? 0.16 : 0.28);
+            sceneCtx.lineWidth = Math.max(0.45, 0.8 * scale);
             sceneCtx.stroke();
 
-            // Rim light dourado suave (luz de recorte) na borda da pétala
-            sceneCtx.strokeStyle = rgbStr([255, 246, 228], (running ? 0.11 : 0.18) + p.layerNorm * 0.13 + lightAlign * 0.08);
-            sceneCtx.lineWidth = Math.max(0.4, scale * (running ? 0.65 : 0.52));
+            // Veios orgânicos sutis
+            sceneCtx.strokeStyle = rgbStr(innerTone, running ? 0.18 : 0.26);
+            sceneCtx.lineWidth = Math.max(0.35, 0.55 * scale);
             sceneCtx.beginPath();
-            sceneCtx.moveTo(len * 0.18, -wid * 0.46 + wobble * 0.5);
-            sceneCtx.bezierCurveTo(len * 0.62, -wid * 0.82 - wobble * 0.5, len * 0.94, -wid * 0.45, len, 0);
+            sceneCtx.moveTo(len * 0.08, 0);
+            sceneCtx.lineTo(len * 0.82, 0);
+            if (!running) {
+              sceneCtx.moveTo(len * 0.14, 0);
+              sceneCtx.quadraticCurveTo(len * 0.48, -wid * 0.26, len * 0.78, -wid * 0.22);
+              sceneCtx.moveTo(len * 0.14, 0);
+              sceneCtx.quadraticCurveTo(len * 0.48, wid * 0.26, len * 0.78, wid * 0.22);
+            }
             sceneCtx.stroke();
 
             sceneCtx.restore();
           }
 
-          // Miolo quente com brilho interno (subsurface scattering)
-          const coreProg = easeOutCubic((t - flowerDelay - 0.35) / 0.65);
-          if (coreProg > 0.01) {
-            const coreGlow = sceneCtx.createRadialGradient(cx, cy, 0, cx, cy, f.size * 0.34 * scale * coreProg);
-            coreGlow.addColorStop(0, `rgba(255, 200, 108, ${0.52 * coreProg})`);
-            coreGlow.addColorStop(1, "rgba(255, 160, 72, 0)");
-            sceneCtx.fillStyle = coreGlow;
+          // Miolo luminoso com filamentos e anteras
+          const centerProg = easeOutCubic((t - delay - 0.35) / 0.6);
+          if (centerProg > 0.01) {
+            const heartGlow = sceneCtx.createRadialGradient(0, 0, 0, 0, 0, f.size * 0.26 * scale);
+            heartGlow.addColorStop(0, rgbStr(ANTHER_COLOR, 0.55 * centerProg));
+            heartGlow.addColorStop(1, "rgba(0,0,0,0)");
+            sceneCtx.fillStyle = heartGlow;
             sceneCtx.beginPath();
-            sceneCtx.arc(cx, cy, f.size * 0.34 * scale * coreProg, 0, Math.PI * 2);
+            sceneCtx.arc(0, 0, f.size * 0.26 * scale, 0, Math.PI * 2);
             sceneCtx.fill();
 
-            // Miolo com filamentos e anteras luminosas
             for (const a of f.anthers) {
-              const ax = cx + a.x * scale * coreProg;
-              const ay = cy + a.y * scale * coreProg;
-              sceneCtx.strokeStyle = rgbStr(ANTHER_COLOR, 0.38 * coreProg);
-              sceneCtx.lineWidth = Math.max(0.5, scale * 0.55);
+              const ax = a.x * scale * centerProg;
+              const ay = a.y * scale * centerProg;
+              sceneCtx.strokeStyle = rgbStr([255, 224, 152], 0.45 * centerProg);
+              sceneCtx.lineWidth = Math.max(0.4, 0.7 * scale);
               sceneCtx.beginPath();
-              sceneCtx.moveTo(cx, cy);
+              sceneCtx.moveTo(0, 0);
               sceneCtx.lineTo(ax, ay);
               sceneCtx.stroke();
 
-              sceneCtx.fillStyle = rgbStr(ANTHER_COLOR, a.glow * coreProg);
+              sceneCtx.fillStyle = rgbStr(ANTHER_COLOR, a.glow * centerProg);
               sceneCtx.beginPath();
-              sceneCtx.arc(ax, ay, a.r * scale * coreProg, 0, Math.PI * 2);
+              sceneCtx.arc(ax, ay, a.r * scale, 0, Math.PI * 2);
               sceneCtx.fill();
             }
           }
+
+          sceneCtx.restore();
         }
 
-        // 5. FITA DE ORGANZA TRANSLÚCIDA (entrada suave)
-        const ribbonProg = easeOutCubic((t - 1.35) / 1.4);
+        // 5. FITA DE ORGANZA E LAÇO (desenho procedural após os caules e flores)
+        const ribbonProg = easeOutCubic((t - 1.35) / 1.15);
         if (ribbonProg > 0.01) {
           for (const sh of SHEETS) {
-            const { top, bot } = sh.data;
-            const swayFactor = sh.isTail ? 1.0 : 0.3;
-            const limit = Math.max(1, Math.floor((top.length - 1) * ribbonProg));
+            const { top, mid, bot } = sh.data;
+            const maxIdx = Math.max(1, Math.floor((top.length - 1) * ribbonProg));
+            const flutterAmp = sh.isTail ? 7.5 : 2.8;
+
+            sceneCtx.save();
             sceneCtx.beginPath();
-            for (let idx = 0; idx <= limit; idx++) {
-              const p = top[idx];
-              const u = idx / (top.length - 1);
-              const sx = offsetX + (p[0] + Math.sin(t * 1.1 + u * 4.5) * 6 * u * swayFactor) * scale;
-              const sy = offsetY + (p[1] + Math.cos(t * 0.9 + u * 3.0) * 2 * u * swayFactor) * scale;
-              if (idx === 0) sceneCtx.moveTo(sx, sy);
-              else sceneCtx.lineTo(sx, sy);
+            for (let i = 0; i <= maxIdx; i++) {
+              const u = i / (top.length - 1);
+              const wave = Math.sin(t * 1.45 - u * 4.5 + (sh.isTail ? 0 : 1.2)) * flutterAmp * u;
+              const x = offsetX + (top[i][0] + wave) * scale;
+              const y = offsetY + (top[i][1] + wave * 0.25) * scale;
+              if (i === 0) sceneCtx.moveTo(x, y);
+              else sceneCtx.lineTo(x, y);
             }
-            for (let idx = limit; idx >= 0; idx--) {
-              const p = bot[idx];
-              const u = idx / (bot.length - 1);
-              const sx = offsetX + (p[0] + Math.sin(t * 1.1 + u * 4.5) * 6 * u * swayFactor) * scale;
-              const sy = offsetY + (p[1] + Math.cos(t * 0.9 + u * 3.0) * 2 * u * swayFactor) * scale;
-              sceneCtx.lineTo(sx, sy);
+            for (let i = maxIdx; i >= 0; i--) {
+              const u = i / (bot.length - 1);
+              const wave = Math.sin(t * 1.45 - u * 4.5 + (sh.isTail ? 0 : 1.2)) * flutterAmp * u;
+              const x = offsetX + (bot[i][0] + wave) * scale;
+              const y = offsetY + (bot[i][1] + wave * 0.25) * scale;
+              sceneCtx.lineTo(x, y);
             }
             sceneCtx.closePath();
 
             const rg = sceneCtx.createLinearGradient(
               offsetX + top[0][0] * scale,
               offsetY + top[0][1] * scale,
-              offsetX + top[top.length - 1][0] * scale,
-              offsetY + top[top.length - 1][1] * scale
+              offsetX + bot[maxIdx][0] * scale,
+              offsetY + bot[maxIdx][1] * scale
             );
-            rg.addColorStop(0, rgbStr(ORGANZA_COLOR, sh.alpha * 1.45 * ribbonProg));
-            rg.addColorStop(0.5, rgbStr(ORGANZA_COLOR, sh.alpha * 0.72 * ribbonProg));
-            rg.addColorStop(0.84, rgbStr([255, 244, 224], sh.alpha * 1.5 * ribbonProg));
-            rg.addColorStop(1, rgbStr(ORGANZA_COLOR, sh.alpha * 0.95 * ribbonProg));
+            rg.addColorStop(0, rgbStr(ORGANZA_COLOR, sh.alpha * 1.35 * ribbonProg));
+            rg.addColorStop(0.55, rgbStr(ORGANZA_COLOR, sh.alpha * 0.78 * ribbonProg));
+            rg.addColorStop(1, rgbStr(KNOT_COLOR, sh.alpha * 1.1 * ribbonProg));
             sceneCtx.fillStyle = rg;
             sceneCtx.fill();
 
-            sceneCtx.strokeStyle = rgbStr([255, 238, 214], sh.alpha * 1.65 * ribbonProg);
-            sceneCtx.lineWidth = Math.max(0.8, scale * 1.2);
+            // Bainha brilhante nas bordas da organza
+            sceneCtx.strokeStyle = rgbStr([255, 244, 228], (sh.alpha + 0.26) * ribbonProg);
+            sceneCtx.lineWidth = Math.max(0.7, 1.35 * scale);
+            sceneCtx.stroke();
+
+            // Linha central de brilho suave
+            sceneCtx.strokeStyle = rgbStr([255, 232, 200], 0.16 * ribbonProg);
+            sceneCtx.lineWidth = Math.max(0.5, 0.9 * scale);
+            sceneCtx.beginPath();
+            for (let i = 0; i <= maxIdx; i++) {
+              const u = i / (mid.length - 1);
+              const wave = Math.sin(t * 1.45 - u * 4.5 + (sh.isTail ? 0 : 1.2)) * flutterAmp * u;
+              const x = offsetX + (mid[i][0] + wave) * scale;
+              const y = offsetY + (mid[i][1] + wave * 0.25) * scale;
+              if (i === 0) sceneCtx.moveTo(x, y);
+              else sceneCtx.lineTo(x, y);
+            }
+            sceneCtx.stroke();
+            sceneCtx.restore();
+          }
+
+          // Nó central da fita de organza
+          const knotGrad = sceneCtx.createRadialGradient(
+            offsetX + (KNOT[0] - 4) * scale,
+            offsetY + (KNOT[1] - 5) * scale,
+            2 * scale,
+            offsetX + KNOT[0] * scale,
+            offsetY + KNOT[1] * scale,
+            22 * scale
+          );
+          knotGrad.addColorStop(0, rgbStr([255, 236, 210], 0.95 * ribbonProg));
+          knotGrad.addColorStop(0.65, rgbStr(KNOT_COLOR, 0.92 * ribbonProg));
+          knotGrad.addColorStop(1, rgbStr([168, 112, 72], 0.88 * ribbonProg));
+          sceneCtx.fillStyle = knotGrad;
+          sceneCtx.beginPath();
+          sceneCtx.ellipse(offsetX + KNOT[0] * scale, offsetY + KNOT[1] * scale, 16 * scale * ribbonProg, 19 * scale * ribbonProg, 0, 0, Math.PI * 2);
+          sceneCtx.fill();
+        }
+
+        // 5b. CARRO DE F1 DA FERRARI (F1-75 #16) PASSANDO NA LINHA DO LAÇO
+        const f1Delay = 2.4;
+        if (t > f1Delay) {
+          const lapDuration = 5.8;
+          const lapProg = ((t - f1Delay) % lapDuration) / lapDuration;
+          const carY = offsetY + (KNOT[1] + Math.sin(t * 2.5) * 1.4) * scale;
+          const startX = -160 * scale;
+          const endX = viewW + 180 * scale;
+          const carX = startX + (endX - startX) * lapProg;
+          const cs = Math.max(0.62, scale * 0.92);
+
+          sceneCtx.save();
+          sceneCtx.translate(carX, carY);
+
+          // Rastro luminoso / velocidade atrás da Ferrari
+          const speedTrail = sceneCtx.createLinearGradient(-150 * cs, 0, -10 * cs, 0);
+          speedTrail.addColorStop(0, "rgba(220, 0, 0, 0)");
+          speedTrail.addColorStop(0.55, "rgba(255, 80, 30, 0.22)");
+          speedTrail.addColorStop(1, "rgba(255, 220, 140, 0.55)");
+          sceneCtx.fillStyle = speedTrail;
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(-150 * cs, -10 * cs);
+          sceneCtx.lineTo(-10 * cs, -16 * cs);
+          sceneCtx.lineTo(-10 * cs, 6 * cs);
+          sceneCtx.closePath();
+          sceneCtx.fill();
+
+          // Faíscas do assoalho (titanium skid block)
+          for (let sp = 0; sp < 5; sp++) {
+            const sx = (-28 - ((t * 155 + sp * 26) % 85)) * cs;
+            const sy = (5 + Math.sin(t * 32 + sp * 2) * 2.5) * cs;
+            sceneCtx.fillStyle = "rgba(255, 228, 128, 0.88)";
+            sceneCtx.beginPath();
+            sceneCtx.arc(sx, sy, 1.4 * cs, 0, Math.PI * 2);
+            sceneCtx.fill();
+          }
+
+          // Sombra suave na linha do laço
+          sceneCtx.fillStyle = "rgba(0, 0, 0, 0.42)";
+          sceneCtx.beginPath();
+          sceneCtx.ellipse(0, 10 * cs, 62 * cs, 4.8 * cs, 0, 0, Math.PI * 2);
+          sceneCtx.fill();
+
+          // Assoalho / sidepod inferior em fibra de carbono preta
+          sceneCtx.fillStyle = "#121214";
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(-48 * cs, 4 * cs);
+          sceneCtx.lineTo(28 * cs, 4 * cs);
+          sceneCtx.lineTo(28 * cs, 7 * cs);
+          sceneCtx.lineTo(-48 * cs, 7 * cs);
+          sceneCtx.closePath();
+          sceneCtx.fill();
+
+          // Corpo principal (Ferrari F1-75 Rosso Corsa mais escuro e metálico)
+          const bodyGrad = sceneCtx.createLinearGradient(-52 * cs, -20 * cs, 58 * cs, 6 * cs);
+          bodyGrad.addColorStop(0, "#7c0008");
+          bodyGrad.addColorStop(0.35, "#b8000c");
+          bodyGrad.addColorStop(0.7, "#d60010");
+          bodyGrad.addColorStop(1, "#ff241a");
+          sceneCtx.fillStyle = bodyGrad;
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(-52 * cs, 2 * cs);
+          sceneCtx.lineTo(-46 * cs, -11 * cs);
+          sceneCtx.lineTo(-22 * cs, -16 * cs);
+          sceneCtx.lineTo(-10 * cs, -21 * cs); // airbox
+          sceneCtx.lineTo(0 * cs, -20 * cs);
+          sceneCtx.lineTo(8 * cs, -11 * cs);
+          sceneCtx.lineTo(22 * cs, -10 * cs);   // cockpit
+          sceneCtx.lineTo(48 * cs, -4 * cs);    // bico alongado
+          sceneCtx.lineTo(62 * cs, 1 * cs);     // ponta do bico
+          sceneCtx.lineTo(54 * cs, 5 * cs);
+          sceneCtx.lineTo(-50 * cs, 5 * cs);
+          sceneCtx.closePath();
+          sceneCtx.fill();
+
+          // Parte traseira preta da tampa do motor (estilo F1-75 75 anos)
+          sceneCtx.fillStyle = "#141416";
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(-46 * cs, -11 * cs);
+          sceneCtx.lineTo(-22 * cs, -16 * cs);
+          sceneCtx.lineTo(-10 * cs, -21 * cs);
+          sceneCtx.lineTo(-12 * cs, -12 * cs);
+          sceneCtx.lineTo(-34 * cs, -8 * cs);
+          sceneCtx.closePath();
+          sceneCtx.fill();
+
+          // Bandeira da Itália abaixo da shark fin
+          sceneCtx.fillStyle = "#009246";
+          sceneCtx.fillRect(-21 * cs, -12.5 * cs, 3.2 * cs, 1.5 * cs);
+          sceneCtx.fillStyle = "#f4f5f0";
+          sceneCtx.fillRect(-17.8 * cs, -12.5 * cs, 3.2 * cs, 1.5 * cs);
+          sceneCtx.fillStyle = "#ce2b37";
+          sceneCtx.fillRect(-14.6 * cs, -12.5 * cs, 3.2 * cs, 1.5 * cs);
+
+          // Brânquias de refrigeração na lateral do sidepod
+          sceneCtx.strokeStyle = "rgba(30, 0, 0, 0.55)";
+          sceneCtx.lineWidth = Math.max(0.5, 0.8 * cs);
+          for (let g = 0; g < 6; g++) {
+            const gx = (-20 + g * 2.6) * cs;
+            sceneCtx.beginPath();
+            sceneCtx.moveTo(gx, -7 * cs);
+            sceneCtx.lineTo(gx - 1 * cs, -4.5 * cs);
             sceneCtx.stroke();
           }
 
-          // Nó central do laço
-          const kx = offsetX + KNOT[0] * scale;
-          const ky = offsetY + KNOT[1] * scale;
-          const kg = sceneCtx.createRadialGradient(kx - 4 * scale, ky - 5 * scale, 2 * scale, kx, ky, 22 * scale * ribbonProg);
-          kg.addColorStop(0, rgbStr([255, 220, 180], 0.96 * ribbonProg));
-          kg.addColorStop(1, rgbStr(KNOT_COLOR, 0.92 * ribbonProg));
-          sceneCtx.fillStyle = kg;
+          // Número "16" preto (Charles Leclerc)
+          sceneCtx.fillStyle = "#111111";
+          sceneCtx.font = `900 ${Math.max(5, 7.2 * cs)}px "Inter", sans-serif`;
+          sceneCtx.textAlign = "center";
+          sceneCtx.textBaseline = "middle";
+          sceneCtx.fillText("16", -31 * cs, -11.5 * cs);
+
+          // Nome "Ferrari" em branco na lateral
+          sceneCtx.save();
+          sceneCtx.fillStyle = "#fff8ee";
+          sceneCtx.font = `italic 700 ${Math.max(5, 6.2 * cs)}px "Inter", sans-serif`;
+          sceneCtx.textAlign = "center";
+          sceneCtx.textBaseline = "middle";
+          sceneCtx.shadowColor = "rgba(0, 0, 0, 0.55)";
+          sceneCtx.shadowBlur = 2 * cs;
+          sceneCtx.fillText("Ferrari", -19 * cs, -2.5 * cs);
+          sceneCtx.restore();
+
+          // Concha amarela da Shell
+          sceneCtx.fillStyle = "#ffda00";
           sceneCtx.beginPath();
-          sceneCtx.ellipse(kx, ky, 16 * scale * ribbonProg, 20 * scale * ribbonProg, 0, 0, Math.PI * 2);
+          sceneCtx.arc(2 * cs, -2.5 * cs, 4.2 * cs, Math.PI, 0, false);
+          sceneCtx.lineTo(0.8 * cs, 1.8 * cs);
+          sceneCtx.lineTo(3.2 * cs, 1.8 * cs);
+          sceneCtx.closePath();
           sceneCtx.fill();
+          sceneCtx.strokeStyle = "#dc0000";
+          sceneCtx.lineWidth = Math.max(0.5, 0.7 * cs);
+          sceneCtx.stroke();
+
+          // Escudo amarelo da Scuderia Ferrari perto do cockpit
+          sceneCtx.fillStyle = "#ffda00";
+          sceneCtx.fillRect(16 * cs, -6.5 * cs, 3.6 * cs, 4.4 * cs);
+
+          // Asa traseira preta com ponta vermelha
+          sceneCtx.fillStyle = "#161618";
+          sceneCtx.fillRect(-57 * cs, -20 * cs, 7 * cs, 16 * cs);
+          sceneCtx.fillStyle = "#dc0010";
+          sceneCtx.fillRect(-58 * cs, -22 * cs, 11 * cs, 2.8 * cs);
+
+          // Asa dianteira preta
+          sceneCtx.fillStyle = "#161618";
+          sceneCtx.fillRect(46 * cs, 0 * cs, 16 * cs, 5.2 * cs);
+          sceneCtx.fillStyle = "#dc0010";
+          sceneCtx.fillRect(48 * cs, 3.2 * cs, 14 * cs, 1.4 * cs);
+
+          // Halo preto
+          sceneCtx.strokeStyle = "#141416";
+          sceneCtx.lineWidth = Math.max(1.2, 2.2 * cs);
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(4 * cs, -11.5 * cs);
+          sceneCtx.quadraticCurveTo(16 * cs, -17.5 * cs, 26 * cs, -8 * cs);
+          sceneCtx.stroke();
+
+          // Rodas Pirelli P Zero (faixa amarela média)
+          for (const wx of [-38, 34]) {
+            sceneCtx.fillStyle = "#121212";
+            sceneCtx.beginPath();
+            sceneCtx.arc(wx * cs, 3.5 * cs, 9.8 * cs, 0, Math.PI * 2);
+            sceneCtx.fill();
+
+            // Faixa amarela Pirelli P Zero girando
+            sceneCtx.strokeStyle = "#ffda00";
+            sceneCtx.lineWidth = Math.max(0.8, 1.2 * cs);
+            sceneCtx.beginPath();
+            sceneCtx.arc(wx * cs, 3.5 * cs, 7.6 * cs, t * 20, t * 20 + Math.PI * 0.72);
+            sceneCtx.stroke();
+            sceneCtx.beginPath();
+            sceneCtx.arc(wx * cs, 3.5 * cs, 7.6 * cs, t * 20 + Math.PI, t * 20 + Math.PI * 1.72);
+            sceneCtx.stroke();
+
+            // Calota preta com reflexo
+            sceneCtx.strokeStyle = "#3a3a3d";
+            sceneCtx.lineWidth = Math.max(0.8, 1.3 * cs);
+            sceneCtx.beginPath();
+            sceneCtx.arc(wx * cs, 3.5 * cs, 4.8 * cs, 0, Math.PI * 2);
+            sceneCtx.stroke();
+          }
+
+          sceneCtx.restore();
         }
 
         // 6. RASTRO LUMINOSO DA BORBOLETA VOANDO
