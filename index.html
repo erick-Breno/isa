@@ -448,17 +448,18 @@
       });
 
       // Dimensões e redimensionamento seguro
-      let viewW = 1, viewH = 1, dpr = 1;
+      let viewW = 1, viewH = 1, dpr = 1, running = true;
       function resize() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+        dpr = running ? baseDpr : Math.min(baseDpr * 1.5, 3);
         viewW = Math.max(1, window.innerWidth || 1);
         viewH = Math.max(1, window.innerHeight || 1);
         canvas.width = Math.max(1, Math.round(viewW * dpr));
         canvas.height = Math.max(1, Math.round(viewH * dpr));
         sceneCanvas.width = Math.max(1, Math.round(viewW * dpr));
         sceneCanvas.height = Math.max(1, Math.round(viewH * dpr));
-        bloomCanvas.width = Math.max(1, Math.round(viewW * 0.25));
-        bloomCanvas.height = Math.max(1, Math.round(viewH * 0.25));
+        bloomCanvas.width = Math.max(1, Math.round(viewW * (running ? 0.25 : 0.45)));
+        bloomCanvas.height = Math.max(1, Math.round(viewH * (running ? 0.25 : 0.45)));
       }
 
       // Desenho de borboleta com asas translúcidas e veios delicados
@@ -672,18 +673,19 @@
             sceneCtx.shadowColor = "transparent";
 
             // Veios orgânicos sutis irradiando da base da pétala
-            sceneCtx.strokeStyle = rgbStr(innerCol.map(v => v * 0.78), 0.13);
-            sceneCtx.lineWidth = Math.max(0.4, scale * 0.45);
+            sceneCtx.strokeStyle = rgbStr(innerCol.map(v => v * 0.78), running ? 0.13 : 0.22);
+            sceneCtx.lineWidth = Math.max(0.35, scale * (running ? 0.45 : 0.35));
             sceneCtx.beginPath();
-            for (const vOff of [-0.36, -0.14, 0.12, 0.35]) {
+            const veinOffsets = running ? [-0.36, -0.14, 0.12, 0.35] : [-0.52, -0.34, -0.18, -0.04, 0.10, 0.24, 0.38, 0.52];
+            for (const vOff of veinOffsets) {
               sceneCtx.moveTo(len * 0.06, 0);
               sceneCtx.quadraticCurveTo(len * 0.45, wid * vOff * 0.65, len * 0.88, wid * vOff * 1.15);
             }
             sceneCtx.stroke();
 
             // Rim light dourado suave (luz de recorte) na borda da pétala
-            sceneCtx.strokeStyle = rgbStr([255, 246, 228], 0.11 + p.layerNorm * 0.13 + lightAlign * 0.08);
-            sceneCtx.lineWidth = Math.max(0.45, scale * 0.65);
+            sceneCtx.strokeStyle = rgbStr([255, 246, 228], (running ? 0.11 : 0.18) + p.layerNorm * 0.13 + lightAlign * 0.08);
+            sceneCtx.lineWidth = Math.max(0.4, scale * (running ? 0.65 : 0.52));
             sceneCtx.beginPath();
             sceneCtx.moveTo(len * 0.18, -wid * 0.46 + wobble * 0.5);
             sceneCtx.bezierCurveTo(len * 0.62, -wid * 0.82 - wobble * 0.5, len * 0.94, -wid * 0.45, len, 0);
@@ -890,29 +892,28 @@
 
         // Gera bloom suave e aveludado em baixa resolução
         bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
-        bloomCtx.filter = "blur(14px)";
+        bloomCtx.filter = running ? "blur(14px)" : "blur(18px)";
         bloomCtx.drawImage(sceneCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
         bloomCtx.filter = "none";
 
-        // Composição final no canvas principal com leve suavização óptica
+        // Composição final no canvas principal
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.fillStyle = "#000000";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         ctx.save();
-        ctx.filter = "blur(0.45px) brightness(1.03)";
+        ctx.filter = running ? "blur(0.45px) brightness(1.03)" : "contrast(1.06) saturate(1.08) brightness(1.04)";
         ctx.drawImage(sceneCanvas, 0, 0, canvas.width, canvas.height);
         ctx.restore();
 
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        ctx.globalAlpha = 0.36;
+        ctx.globalAlpha = running ? 0.36 : 0.28;
         ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
         ctx.restore();
       }
 
       // Loop de animação
-      let running = true;
       let elapsed = 0;
       let lastTime = performance.now();
 
@@ -921,14 +922,16 @@
         lastTime = now;
         if (running) {
           elapsed += dt;
+          render(elapsed);
         }
-        render(elapsed);
         requestAnimationFrame(loop);
       }
 
       toggleBtn.addEventListener("click", () => {
         running = !running;
         toggleBtn.textContent = running ? "Pausar" : "Continuar";
+        resize();
+        render(elapsed);
       });
 
       saveBtn.addEventListener("click", () => {
