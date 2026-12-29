@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Para você, Isa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: #f3ece2;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Título superior elegante */
+    .title-overlay {
+      position: fixed;
+      top: clamp(20px, 4vh, 44px);
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+      width: 92%;
+    }
+
+    .title-overlay h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-weight: 400;
+      font-style: italic;
+      font-size: clamp(2.1rem, 5.2vw, 3.8rem);
+      letter-spacing: 0.04em;
+      color: rgba(255, 240, 222, 0.96);
+      text-shadow:
+        0 0 18px rgba(255, 198, 128, 0.45),
+        0 0 42px rgba(255, 160, 82, 0.25),
+        0 2px 10px rgba(0, 0, 0, 0.85);
+      line-height: 1.1;
+    }
+
+    /* HUD discreto no canto inferior esquerdo */
+    .hud {
+      position: fixed;
+      bottom: clamp(16px, 3vh, 28px);
+      left: clamp(16px, 3vw, 28px);
+      z-index: 10;
+      pointer-events: none;
+      font-size: clamp(0.7rem, 1.4vw, 0.8rem);
+      line-height: 1.5;
+      letter-spacing: 0.04em;
+      color: rgba(225, 215, 200, 0.72);
+        // Gera bloom HDLS em duas escalas (halo médio e dispersão atmosférica)
+        bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+        bloomCtx.filter = "blur(6px) brightness(1.18) saturate(1.22)";
+        bloomCtx.drawImage(sceneCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+        bloomCtx.filter = "none";
+
+        // Composição final com espalhamento de luz (HDLS) e vinheta suave
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        ctx.filter = "contrast(1.06) saturate(1.12)";
+        ctx.drawImage(sceneCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        // Camada 1: dispersão atmosférica ampla
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = 0.28;
+        ctx.filter = "blur(18px)";
+        ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        // Camada 2: brilho quente próximo às fontes de luz
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = 0.44;
+        ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        // Camada 3: realce especular sutil (color-dodge)
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.14;
+        ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        // Vinheta cinematográfica para profundidade
+        const vig = ctx.createRadialGradient(
+          canvas.width * 0.5, canvas.height * 0.48, canvas.width * 0.2,
+          canvas.width * 0.5, canvas.height * 0.5, Math.max(canvas.width, canvas.height) * 0.72
+        );
+        vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vig.addColorStop(1, "rgba(0, 0, 0, 0.48)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      .controls {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Canvas principal -->
+  <canvas id="canvas"></canvas>
+
+  <!-- Título superior -->
+  <header class="title-overlay">
+    <h1>Para você, Isa</h1>
+  </header>
+
+  <!-- Informações discretas -->
+  <div class="hud">
+    <div class="author">diamondart.dev</div>
+    <div id="hudStats">butterflies aloft 15</div>
+  </div>
+
+  <!-- Controles -->
+  <div class="controls">
+    <button class="btn" id="toggleBtn" type="button">Pausar</button>
+    <button class="btn" id="saveBtn" type="button">PNG</button>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+      const toggleBtn = document.getElementById("toggleBtn");
+      const saveBtn = document.getElementById("saveBtn");
+
+      // Canvas auxiliares para cena limpa e efeito bloom
+      const sceneCanvas = document.createElement("canvas");
+      const sceneCtx = sceneCanvas.getContext("2d");
+      const bloomCanvas = document.createElement("canvas");
+      const bloomCtx = bloomCanvas.getContext("2d");
+
+      // Semente determinística
+      let seed = 11;
+      function rand() {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+
+      function clamp(v, min, max) {
+        return v < min ? min : v > max ? max : v;
+      }
+
+      function mixRgb(c1, c2, t) {
+        return [
+          c1[0] + (c2[0] - c1[0]) * t,
+          c1[1] + (c2[1] - c1[1]) * t,
+          c1[2] + (c2[2] - c1[2]) * t,
+        ];
+      }
+
+      function rgbStr(c, a = 1) {
+        return `rgba(${Math.round(clamp(c[0], 0, 255))},${Math.round(clamp(c[1], 0, 255))},${Math.round(clamp(c[2], 0, 255))},${clamp(a, 0, 1)})`;
+      }
+
+      // Spline Catmull-Rom para curvas suaves de fitas e caules
+      function sampleSpline(points, steps = 28) {
+        const res = [];
+        const n = points.length;
+        for (let i = 0; i <= steps; i++) {
+          const u = (i / steps) * (n - 1);
+          const idx = Math.min(n - 2, Math.floor(u));
+          const f = u - idx;
+          const p0 = points[Math.max(0, idx - 1)];
+          const p1 = points[idx];
+          const p2 = points[idx + 1];
+          const p3 = points[Math.min(n - 1, idx + 2)];
+          const f2 = f * f;
+          const f3 = f2 * f;
+          res.push([
+            0.5 * (2 * p1[0] + (p2[0] - p0[0]) * f + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * f2 + (3 * p1[0] - p0[0] - 3 * p2[0] + p3[0]) * f3),
+            0.5 * (2 * p1[1] + (p2[1] - p0[1]) * f + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * f2 + (3 * p1[1] - p0[1] - 3 * p2[1] + p3[1]) * f3),
+          ]);
+        }
+        return res;
+      }
+
+      function samplePatch(rows, uSteps = 20) {
+        const top = sampleSpline(rows.map(r => r[0]), uSteps);
+        const mid = sampleSpline(rows.map(r => r[1]), uSteps);
+        const bot = sampleSpline(rows.map(r => r[2]), uSteps);
+        return { top, mid, bot };
+      }
+
+      // Paleta de cores
+      const PEACH = 0, CREAM = 1, WHITE = 2;
+      const PETAL_COLORS = {
+        [PEACH]: [[216, 118, 74], [255, 212, 178]],
+        [CREAM]: [[232, 156, 86], [255, 228, 192]],
+        [WHITE]: [[214, 200, 176], [252, 248, 242]],
+      };
+      const ANTHER_COLOR = [255, 210, 102];
+      const STEM_COLOR = [84, 108, 56];
+      const LEAF_COLOR = [54, 78, 42];
+      const LEAF_LIGHT = [108, 134, 72];
+      const ORGANZA_COLOR = [246, 224, 204];
+      const KNOT_COLOR = [236, 176, 124];
+      const WING_HEART = [255, 196, 124];
+      const WING_WARM = [255, 216, 170];
+      const WING_COOL = [206, 216, 240];
+      const BODY_COLOR = [128, 84, 48];
+      const DUST_COLOR = [255, 204, 126];
+      const SPARKLE_COLOR = [255, 236, 204];
+      const STAR_COLORS = [[255, 238, 214], [255, 206, 146], [206, 220, 255]];
+
+      const KNOT = [347, 733];
+      const DOME_CENTER = [346, 455];
+
+      // Posições originais das flores
+      const FLOWERS_RAW = [
+        [364, 534, 46, PEACH], [298, 432, 42, PEACH], [352, 374, 40, PEACH], [412, 628, 40, PEACH],
+        [446, 522, 34, PEACH], [405, 490, 32, PEACH], [292, 525, 33, PEACH], [284, 620, 31, PEACH],
+        [470, 410, 32, PEACH], [143, 473, 31, PEACH], [228, 570, 29, PEACH], [188, 602, 28, PEACH],
+        [225, 492, 28, PEACH], [118, 420, 30, PEACH], [122, 370, 22, PEACH], [410, 352, 28, PEACH],
+        [272, 372, 29, PEACH], [396, 268, 30, PEACH], [445, 448, 30, PEACH], [155, 536, 26, PEACH],
+        [527, 372, 25, PEACH], [548, 566, 29, PEACH], [577, 630, 20, PEACH], [482, 362, 27, PEACH],
+        [330, 293, 25, PEACH], [243, 296, 24, PEACH], [455, 291, 13, PEACH], [405, 300, 16, PEACH],
+        [82, 543, 18, PEACH], [598, 494, 15, PEACH], [347, 250, 14, PEACH], [330, 480, 26, PEACH],
+        [350, 440, 28, PEACH], [180, 440, 24, PEACH], [440, 580, 26, PEACH], [340, 585, 24, PEACH],
+        [212, 366, 38, CREAM], [488, 470, 37, CREAM], [556, 452, 30, CREAM], [446, 322, 27, CREAM],
+        [530, 506, 25, CREAM], [172, 382, 22, CREAM], [308, 330, 24, CREAM], [395, 410, 28, CREAM],
+        [520, 420, 24, CREAM], [360, 322, 22, CREAM], [250, 420, 25, CREAM], [153, 597, 18, CREAM],
+        [172, 405, 21, WHITE], [200, 446, 25, WHITE], [384, 450, 27, WHITE], [338, 470, 20, WHITE],
+        [256, 462, 22, WHITE], [232, 527, 23, WHITE], [323, 596, 27, WHITE], [498, 632, 25, WHITE],
+        [495, 570, 23, WHITE], [99, 502, 21, WHITE], [120, 578, 13, WHITE], [276, 244, 15, WHITE],
+        [406, 566, 20, WHITE], [272, 276, 17, WHITE], [526, 338, 18, WHITE], [430, 395, 19, WHITE],
+      ];
+
+      // Estruturas das flores com 4 camadas densas de pétalas em espiral áurea
+      const GOLDEN = 2.399963229728653;
+      const FLOWERS = FLOWERS_RAW.map(([x, y, size, sort], idx) => {
+        const dx = (x - DOME_CENTER[0]) / 310;
+        const dy = (y - DOME_CENTER[1]) / 250;
+        const r2 = Math.min(0.98, dx * dx + dy * dy);
+        const depth = Math.sqrt(1 - r2) * 120 + size * 0.9;
+        const layerCounts = sort === WHITE ? [7, 6, 5, 4] : [10, 8, 7, 5];
+        const petals = [];
+        const totalLayers = layerCounts.length;
+
+        for (let l = 0; l < totalLayers; l++) {
+          const count = layerCounts[l];
+          const layerNorm = l / (totalLayers - 1);
+          for (let p = 0; p < count; p++) {
+            const angle = (p / count) * Math.PI * 2 + l * GOLDEN + (rand() - 0.5) * 0.28;
+            const len = size * (1.16 - layerNorm * 0.56) * (0.9 + rand() * 0.2);
+            const wid = size * (0.48 - layerNorm * 0.20) * (0.88 + rand() * 0.24);
+            petals.push({
+              angle,
+              len,
+              wid,
+              layer: l,
+              totalLayers,
+              layerNorm,
+              wavePhase: rand() * Math.PI * 2,
+              shade: 0.78 + rand() * 0.26,
+            });
+          }
+        }
+
+        // Anteras / pólen com filamentos
+        const anthers = [];
+        const aCount = Math.round(12 + size * 0.22);
+        for (let i = 0; i < aCount; i++) {
+          const rr = Math.sqrt(rand()) * size * 0.21;
+          const aa = i * GOLDEN + rand() * 0.3;
+          anthers.push({
+            x: Math.cos(aa) * rr,
+            y: Math.sin(aa) * rr,
+            r: Math.max(1.1, size * (0.04 + rand() * 0.025)),
+            glow: 0.6 + rand() * 0.4,
+          });
+        }
+
+        return { x, y, size, sort, depth, idx, phase: rand() * Math.PI * 2, petals, anthers };
+      });
+
+      const sortedFlowers = [...FLOWERS].sort((a, b) => a.depth - b.depth);
+
+      // Folhagens verde-oliva ao redor da cúpula
+      const LEAVES = [];
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2 + rand() * 0.2;
+        const rx = 250 + rand() * 90;
+        const ry = 185 + rand() * 75;
+        const x = DOME_CENTER[0] + Math.cos(a) * rx;
+        const y = DOME_CENTER[1] + Math.sin(a) * ry * 0.92;
+        LEAVES.push({
+          x, y,
+          angle: a + (rand() - 0.5) * 0.4,
+          len: 38 + rand() * 34,
+          wid: 14 + rand() * 11,
+          phase: rand() * Math.PI * 2,
+        });
+      }
+
+      // Gypsophila (mosquitinho branco) entre as flores
+      const GYPSOPHILA = [];
+      for (let i = 0; i < 42; i++) {
+        const f = FLOWERS[Math.floor(rand() * FLOWERS.length)];
+        const a = rand() * Math.PI * 2;
+        const dist = f.size * (0.75 + rand() * 0.9);
+        GYPSOPHILA.push({
+          x: f.x + Math.cos(a) * dist,
+          y: f.y + Math.sin(a) * dist,
+          r: 2.2 + rand() * 2.8,
+          phase: rand() * Math.PI * 2,
+        });
+      }
+
+      // Caules curvados saindo da base até o nó e subindo até as flores
+      const STEMS = FLOWERS.map(f => {
+        const footX = clamp(KNOT[0] - 8 - 0.2 * (f.x - KNOT[0]) + (rand() - 0.5) * 44, 268, 402);
+        const footY = 915 + rand() * 92 - 0.35 * Math.abs(footX - 345);
+        const tieX = KNOT[0] + clamp(0.055 * (f.x - KNOT[0]), -13, 13);
+        const tieY = KNOT[1] + (rand() - 0.5) * 10;
+        return {
+          pts: sampleSpline([[footX, footY], [(footX + tieX) * 0.5, (footY + tieY) * 0.5], [tieX, tieY], [f.x, f.y]], 22),
+          width: 2.1 + rand() * 1.4,
+          shade: 0.72 + rand() * 0.35,
+        };
+      });
+
+      // Fitas de organza (laço e caudas)
+      const LEFT_BOW = [
+        [[334, 716], [330, 729], [334, 742]],
+        [[291, 668], [283, 710], [290, 752]],
+        [[248, 643], [233, 700], [236, 763]],
+        [[215, 642], [181, 694], [190, 754]],
+      ];
+      const LEFT_BACK = [
+        [[334, 718], [331, 730], [335, 740]],
+        [[292, 684], [282, 716], [288, 744]],
+        [[250, 662], [232, 706], [228, 750]],
+        [[216, 644], [203, 696], [186, 746]],
+      ];
+      const RIGHT_BOW = [
+        [[360, 716], [364, 729], [360, 744]],
+        [[405, 689], [413, 730], [407, 768]],
+        [[456, 670], [470, 724], [462, 788]],
+        [[500, 676], [515, 726], [500, 784]],
+      ];
+      const RIGHT_BACK = [
+        [[360, 718], [363, 730], [360, 742]],
+        [[404, 700], [412, 732], [406, 758]],
+        [[454, 688], [468, 728], [466, 774]],
+        [[498, 676], [494, 730], [503, 780]],
+      ];
+      const LEFT_TAIL = [
+        [[330, 744], [337, 748], [344, 750]],
+        [[284, 806], [303, 815], [326, 820]],
+        [[238, 880], [257, 885], [280, 890]],
+        [[229, 950], [249, 954], [270, 946]],
+        [[262, 1014], [279, 1000], [296, 982]],
+        [[310, 1062], [324, 1038], [337, 1014]],
+      ];
+      const RIGHT_TAIL = [
+        [[350, 744], [358, 747], [366, 744]],
+        [[362, 812], [382, 811], [402, 800]],
+        [[392, 884], [413, 880], [434, 868]],
+        [[411, 964], [433, 960], [456, 950]],
+        [[411, 1054], [434, 1056], [459, 1046]],
+        [[386, 1146], [408, 1154], [430, 1161]],
+      ];
+      const SHEETS = [
+        { data: samplePatch(LEFT_BACK, 24), alpha: 0.22, isTail: false },
+        { data: samplePatch(RIGHT_BACK, 24), alpha: 0.22, isTail: false },
+        { data: samplePatch(LEFT_TAIL, 32), alpha: 0.28, isTail: true },
+        { data: samplePatch(RIGHT_TAIL, 32), alpha: 0.28, isTail: true },
+        { data: samplePatch(LEFT_BOW, 24), alpha: 0.34, isTail: false },
+        { data: samplePatch(RIGHT_BOW, 24), alpha: 0.34, isTail: false },
+      ];
+
+      // Borboletas principais
+      const BUTTERFLIES = [
+        { x: 203, y: 297, size: 54, angle: -0.35, tint: 0.0, phase: rand() * 6.28 },
+        { x: 508, y: 318, size: 58, angle: 0.40, tint: 1.0, phase: rand() * 6.28 },
+        { x: 283, y: 647, size: 48, angle: -1.1, tint: 0.55, phase: rand() * 6.28 }, // borboleta heroína voando
+        { x: 98, y: 634, size: 38, angle: -0.25, tint: 0.35, phase: rand() * 6.28 },
+        { x: 612, y: 548, size: 30, angle: 0.5, tint: 1.0, phase: rand() * 6.28 },
+        { x: 66, y: 462, size: 28, angle: -0.55, tint: 0.2, phase: rand() * 6.28 },
+      ];
+
+      // Borboletas pequenas libertas
+      const FREED_SEED = [
+        [25.7, 186.0, 22, 1.26, 0.79, -1.14, 1],
+        [548.5, 493.0, 21, 0.88, 1.0, 0.02, -1],
+        [328.8, 89.2, 17, 0.48, 1.0, -0.28, -1],
+        [490.1, 127.6, 20, 0.68, 1.0, -0.16, -1],
+        [288.5, 394.8, 21, 0.91, 0.97, -0.2, -1],
+        [401.4, 111.9, 21, 1.23, 1.0, 0.01, -1],
+        [645.0, 225.2, 16, 0.47, 1.0, 0.55, -1],
+        [22.4, 368.4, 18, 1.44, 1.0, -0.44, -1],
+        [668.6, 410.2, 19, 1.03, 0.97, 0.27, 1],
+        [144.6, 191.9, 20, 0.70, 0.44, -0.49, -1],
+        [220.9, 12.0, 19, 1.45, 0.59, -0.23, -1],
+        [217.8, 327.4, 22, 0.28, 1.0, -0.64, -1],
+        [563.3, 247.9, 20, 1.37, 1.0, 0.63, 1],
+        [41.6, 178.4, 20, 0.23, 1.0, -0.19, 1],
+      ];
+      const FREED = FREED_SEED.map(([x, y, size, spread, fade, lean, hand]) => ({
+        x, y, size, spread, fade, lean, hand,
+        phase: rand() * Math.PI * 2,
+        orbitX: 90 + rand() * 170,
+        orbitY: 60 + rand() * 130,
+        freqX: 0.16 + rand() * 0.18,
+        freqY: 0.22 + rand() * 0.20,
+        flapSpeed: 3.6 + rand() * 2.2,
+      }));
+      const heroTrailHistory = [];
+
+      // Estrelas e poeira dourada
+      const STARS = Array.from({ length: 160 }, () => ({
+        x: (rand() - 0.5) * 1.4,
+        y: (rand() - 0.5) * 1.4,
+        r: 0.6 + Math.pow(rand(), 3) * 1.8,
+        color: STAR_COLORS[Math.floor(rand() * STAR_COLORS.length)],
+        phase: rand() * Math.PI * 2,
+        speed: 0.6 + rand() * 1.8,
+      }));
+
+      const DUST = Array.from({ length: 48 }, () => {
+        const f = FLOWERS[Math.floor(rand() * FLOWERS.length)];
+        return {
+          baseX: f.x + (rand() - 0.5) * 70,
+          baseY: f.y + (rand() - 0.5) * 40,
+          rise: 50 + rand() * 150,
+          speed: 0.08 + rand() * 0.14,
+          phase: rand(),
+          r: 1.0 + rand() * 1.8,
+        };
+      });
+
+      const SPARKLES = Array.from({ length: 28 }, () => {
+        const f = FLOWERS[Math.floor(rand() * FLOWERS.length)];
+        const a = rand() * Math.PI * 2;
+        return {
+          x: f.x + Math.cos(a) * f.size * (0.65 + rand() * 0.65),
+          y: f.y + Math.sin(a) * f.size * (0.65 + rand() * 0.65),
+          reach: 9 + rand() * 20,
+          phase: rand() * Math.PI * 2,
+          speed: 0.8 + rand() * 1.6,
+        };
+      });
+
+      // Dimensões e redimensionamento seguro
+      let viewW = 1, viewH = 1, dpr = 1;
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = Math.max(1, window.innerWidth || 1);
+        viewH = Math.max(1, window.innerHeight || 1);
+        canvas.width = Math.max(1, Math.round(viewW * dpr));
+        canvas.height = Math.max(1, Math.round(viewH * dpr));
+        sceneCanvas.width = Math.max(1, Math.round(viewW * dpr));
+        sceneCanvas.height = Math.max(1, Math.round(viewH * dpr));
+        bloomCanvas.width = Math.max(1, Math.round(viewW * 0.25));
+        bloomCanvas.height = Math.max(1, Math.round(viewH * 0.25));
+      }
+
+      // Desenho de borboleta com asas translúcidas e veios delicados
+      function drawButterfly(targetCtx, cx, cy, size, angle, wingScale, tint, alpha = 1) {
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(angle);
+        targetCtx.globalAlpha = clamp(alpha, 0, 1);
+
+        const outerColor = mixRgb(WING_COOL, WING_WARM, clamp(tint, 0, 1));
+
+        for (const hand of [-1, 1]) {
+          targetCtx.save();
+          targetCtx.scale(hand * wingScale, 1);
+
+          // Asa superior
+          const g1 = targetCtx.createRadialGradient(0, 0, size * 0.05, size * 0.45, -size * 0.25, size * 0.95);
+          g1.addColorStop(0, rgbStr(WING_HEART, 0.92));
+          g1.addColorStop(0.55, rgbStr(outerColor, 0.68));
+          g1.addColorStop(1, rgbStr(outerColor, 0.45));
+          targetCtx.fillStyle = g1;
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, 0);
+          targetCtx.bezierCurveTo(size * 0.3, -size * 0.9, size * 1.15, -size * 0.85, size * 1.0, -size * 0.15);
+          targetCtx.bezierCurveTo(size * 0.85, size * 0.2, size * 0.35, size * 0.15, 0, 0);
+          targetCtx.fill();
+
+          // Asa inferior
+          const g2 = targetCtx.createRadialGradient(0, size * 0.05, size * 0.04, size * 0.3, size * 0.45, size * 0.72);
+          g2.addColorStop(0, rgbStr(WING_HEART, 0.85));
+          g2.addColorStop(1, rgbStr(outerColor, 0.42));
+          targetCtx.fillStyle = g2;
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, size * 0.02);
+          targetCtx.bezierCurveTo(size * 0.65, size * 0.02, size * 0.78, size * 0.55, size * 0.35, size * 0.75);
+          targetCtx.bezierCurveTo(size * 0.1, size * 0.82, 0, size * 0.35, 0, size * 0.02);
+          targetCtx.fill();
+
+          // Veios delicados
+          targetCtx.strokeStyle = rgbStr([255, 240, 218], 0.42);
+          targetCtx.lineWidth = Math.max(0.6, size * 0.022);
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, 0);
+          targetCtx.lineTo(size * 0.82, -size * 0.46);
+          targetCtx.moveTo(0, 0);
+          targetCtx.lineTo(size * 0.90, -size * 0.12);
+          targetCtx.moveTo(0, 0.04 * size);
+          targetCtx.lineTo(size * 0.50, size * 0.42);
+          targetCtx.stroke();
+
+          targetCtx.restore();
+        }
+
+        // Corpo
+        targetCtx.fillStyle = rgbStr(BODY_COLOR, 0.95);
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, size * 0.04, size * 0.055, size * 0.28, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Antenas
+        targetCtx.strokeStyle = rgbStr(WING_HEART, 0.75);
+        targetCtx.lineWidth = Math.max(0.6, size * 0.018);
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, -size * 0.18);
+        targetCtx.quadraticCurveTo(-size * 0.14, -size * 0.42, -size * 0.2, -size * 0.52);
+        targetCtx.moveTo(0, -size * 0.18);
+        targetCtx.quadraticCurveTo(size * 0.14, -size * 0.42, size * 0.2, -size * 0.52);
+        targetCtx.stroke();
+
+        targetCtx.restore();
+      }
+
+      // Renderização de um quadro
+      function render(t) {
+        if (sceneCanvas.width < 1 || sceneCanvas.height < 1 || bloomCanvas.width < 1 || bloomCanvas.height < 1) {
+          return;
+        }
+
+        sceneCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sceneCtx.clearRect(0, 0, viewW, viewH);
+
+        // Escala proporcional mantendo o buquê centralizado
+        const baseScale = Math.min(viewW / 760, viewH / 1080) * 0.94;
+        const scale = baseScale;
+        const offsetX = viewW * 0.5 - 346 * scale;
+        const offsetY = viewH * 0.54 - 610 * scale;
+
+        // Halo quente sutil atrás do buquê
+        const bgGlow = sceneCtx.createRadialGradient(
+          offsetX + 346 * scale,
+          offsetY + 460 * scale,
+          scale * 20,
+          offsetX + 346 * scale,
+          offsetY + 460 * scale,
+          scale * 420
+        );
+        bgGlow.addColorStop(0, "rgba(255, 168, 92, 0.16)");
+        bgGlow.addColorStop(0.55, "rgba(180, 96, 52, 0.06)");
+        bgGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        sceneCtx.fillStyle = bgGlow;
+        sceneCtx.fillRect(0, 0, viewW, viewH);
+
+        // Estrelas de fundo
+        for (const s of STARS) {
+          const sx = viewW * 0.5 + s.x * viewW * 0.72;
+          const sy = viewH * 0.5 + s.y * viewH * 0.72;
+          const twinkle = 0.45 + 0.55 * Math.sin(t * s.speed + s.phase);
+          sceneCtx.fillStyle = rgbStr(s.color, twinkle * 0.75);
+          sceneCtx.beginPath();
+          sceneCtx.arc(sx, sy, s.r, 0, Math.PI * 2);
+          sceneCtx.fill();
+        }
+
+        // 1. CAULES
+        sceneCtx.lineCap = "round";
+        for (const st of STEMS) {
+          sceneCtx.strokeStyle = rgbStr(STEM_COLOR, 0.88 * st.shade);
+          sceneCtx.lineWidth = Math.max(1.2, st.width * scale);
+          sceneCtx.beginPath();
+          st.pts.forEach((p, idx) => {
+            const x = offsetX + p[0] * scale;
+            const y = offsetY + p[1] * scale;
+            if (idx === 0) sceneCtx.moveTo(x, y);
+            else sceneCtx.lineTo(x, y);
+          });
+          sceneCtx.stroke();
+        }
+
+        // 2. FOLHAGENS AO REDOR DA CÚPULA
+        for (const lf of LEAVES) {
+          const sway = Math.sin(t * 0.85 + lf.phase) * 0.05;
+          sceneCtx.save();
+          sceneCtx.translate(offsetX + lf.x * scale, offsetY + lf.y * scale);
+          sceneCtx.rotate(lf.angle + sway);
+          const lg = sceneCtx.createLinearGradient(0, 0, lf.len * scale, 0);
+          lg.addColorStop(0, rgbStr(LEAF_COLOR, 0.85));
+          lg.addColorStop(1, rgbStr(LEAF_LIGHT, 0.55));
+          sceneCtx.fillStyle = lg;
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(0, 0);
+          sceneCtx.quadraticCurveTo(lf.len * 0.5 * scale, -lf.wid * scale, lf.len * scale, 0);
+          sceneCtx.quadraticCurveTo(lf.len * 0.5 * scale, lf.wid * scale, 0, 0);
+          sceneCtx.fill();
+          sceneCtx.restore();
+        }
+
+        // 3. GYPSOPHILA (mosquitinho branco)
+        for (const gy of GYPSOPHILA) {
+          const sx = offsetX + (gy.x + Math.sin(t * 1.1 + gy.phase) * 3.0) * scale;
+          const sy = offsetY + (gy.y + Math.cos(t * 0.9 + gy.phase) * 1.5) * scale;
+          sceneCtx.fillStyle = "rgba(255, 250, 240, 0.72)";
+          sceneCtx.beginPath();
+          sceneCtx.arc(sx, sy, gy.r * scale, 0, Math.PI * 2);
+          sceneCtx.fill();
+        }
+
+        // 4. FLORES ULTRA-DETALHADAS (AO + 4 camadas de pétalas + miolo filamentoso)
+        for (const f of sortedFlowers) {
+          const gust = 0.55 + 0.45 * Math.sin(t * 0.55 + f.x * 0.008);
+          const swayX = Math.sin(t * 0.95 + f.phase * 0.4 + f.y * 0.004) * 5.2 * gust;
+          const swayY = Math.cos(t * 0.7 + f.phase * 0.25) * 2.2 * gust;
+          const cx = offsetX + (f.x + swayX) * scale;
+          const cy = offsetY + (f.y + swayY) * scale;
+          const [baseC, edgeC] = PETAL_COLORS[f.sort];
+
+          // Sombra de oclusão ambiental sob cada flor
+          const ao = sceneCtx.createRadialGradient(cx, cy, f.size * 0.1 * scale, cx, cy, f.size * 1.25 * scale);
+          ao.addColorStop(0, "rgba(0, 0, 0, 0.52)");
+          ao.addColorStop(1, "rgba(0, 0, 0, 0)");
+          sceneCtx.fillStyle = ao;
+          sceneCtx.beginPath();
+          sceneCtx.arc(cx, cy, f.size * 1.25 * scale, 0, Math.PI * 2);
+          sceneCtx.fill();
+
+          for (const p of f.petals) {
+            const ang = p.angle + Math.sin(t * 1.15 + f.phase + p.layer * 0.55 + p.wavePhase) * (0.045 + 0.05 * gust * ((p.layer + 1) / p.totalLayers));
+            const len = p.len * scale * (1 + Math.sin(t * 1.4 + p.wavePhase) * 0.03 * gust);
+            const wid = p.wid * scale;
+            const wobble = Math.sin(p.wavePhase + t * 1.6) * wid * 0.11;
+
+            sceneCtx.save();
+            sceneCtx.translate(cx, cy);
+            sceneCtx.rotate(ang);
+
+            // Sombra sutil entre pétalas para dar volume realista
+            sceneCtx.shadowColor = "rgba(28, 12, 6, 0.36)";
+            sceneCtx.shadowBlur = Math.max(2, len * 0.14);
+            sceneCtx.shadowOffsetX = -len * 0.04;
+            sceneCtx.shadowOffsetY = wid * 0.06;
+
+            // Iluminação direcional realista baseada no ângulo da pétala
+            const lightAlign = Math.cos(ang + 0.85) * 0.5 + 0.5;
+            const pg = sceneCtx.createLinearGradient(0, -wid * 0.45, len, wid * 0.25);
+            const innerCol = baseC.map(v => v * p.shade * (0.58 + p.layerNorm * 0.28 + lightAlign * 0.14));
+            const midCol = mixRgb(innerCol, edgeC, 0.58 + lightAlign * 0.16);
+            const outerCol = edgeC.map(v => Math.min(255, v * p.shade * (0.94 + lightAlign * 0.18)));
+            pg.addColorStop(0, rgbStr(innerCol, 0.98));
+            pg.addColorStop(0.32, rgbStr(innerCol.map(v => v * 0.92), 0.97));
+            pg.addColorStop(0.72, rgbStr(midCol, 0.96));
+            pg.addColorStop(1, rgbStr(outerCol, 0.99));
+
+            sceneCtx.fillStyle = pg;
+            sceneCtx.beginPath();
+            sceneCtx.moveTo(0, 0);
+            sceneCtx.bezierCurveTo(len * 0.35, -wid + wobble, len * 0.90, -wid * 0.82 - wobble, len * 0.99, -wid * 0.06);
+            sceneCtx.quadraticCurveTo(len * 1.04, 0, len * 0.99, wid * 0.06);
+            sceneCtx.bezierCurveTo(len * 0.90, wid * 0.82 + wobble, len * 0.35, wid - wobble, 0, 0);
+            sceneCtx.fill();
+
+            // Desliga sombra para os veios e reflexos internos
+            sceneCtx.shadowColor = "transparent";
+
+            // Veios orgânicos sutis irradiando da base da pétala
+            sceneCtx.strokeStyle = rgbStr(innerCol.map(v => v * 0.72), 0.24);
+            sceneCtx.lineWidth = Math.max(0.45, scale * 0.55);
+            sceneCtx.beginPath();
+            for (const vOff of [-0.36, -0.14, 0.12, 0.35]) {
+              sceneCtx.moveTo(len * 0.06, 0);
+              sceneCtx.quadraticCurveTo(len * 0.45, wid * vOff * 0.65, len * 0.88, wid * vOff * 1.15);
+            }
+            sceneCtx.stroke();
+
+            // Rim light dourado (luz de recorte) na borda da pétala
+            sceneCtx.strokeStyle = rgbStr([255, 246, 228], 0.18 + p.layerNorm * 0.20 + lightAlign * 0.12);
+            sceneCtx.lineWidth = Math.max(0.55, scale * 0.8);
+            sceneCtx.beginPath();
+            sceneCtx.moveTo(len * 0.18, -wid * 0.46 + wobble * 0.5);
+            sceneCtx.bezierCurveTo(len * 0.62, -wid * 0.82 - wobble * 0.5, len * 0.94, -wid * 0.45, len, 0);
+            sceneCtx.stroke();
+
+            sceneCtx.restore();
+          }
+
+          // Miolo quente com brilho interno (subsurface scattering)
+          const coreGlow = sceneCtx.createRadialGradient(cx, cy, 0, cx, cy, f.size * 0.34 * scale);
+          coreGlow.addColorStop(0, "rgba(255, 200, 108, 0.52)");
+          coreGlow.addColorStop(1, "rgba(255, 160, 72, 0)");
+          sceneCtx.fillStyle = coreGlow;
+          sceneCtx.beginPath();
+          sceneCtx.arc(cx, cy, f.size * 0.34 * scale, 0, Math.PI * 2);
+          sceneCtx.fill();
+
+          // Miolo com filamentos e anteras luminosas
+          for (const a of f.anthers) {
+            const ax = cx + a.x * scale;
+            const ay = cy + a.y * scale;
+            sceneCtx.strokeStyle = rgbStr(ANTHER_COLOR, 0.38);
+            sceneCtx.lineWidth = Math.max(0.5, scale * 0.55);
+            sceneCtx.beginPath();
+            sceneCtx.moveTo(cx, cy);
+            sceneCtx.lineTo(ax, ay);
+            sceneCtx.stroke();
+
+            sceneCtx.fillStyle = rgbStr(ANTHER_COLOR, a.glow);
+            sceneCtx.beginPath();
+            sceneCtx.arc(ax, ay, a.r * scale, 0, Math.PI * 2);
+            sceneCtx.fill();
+          }
+        }
+
+        // 5. FITA DE ORGANZA TRANSLÚCIDA
+        for (const sh of SHEETS) {
+          const { top, bot } = sh.data;
+          const swayFactor = sh.isTail ? 1.0 : 0.3;
+          sceneCtx.beginPath();
+          top.forEach((p, idx) => {
+            const u = idx / (top.length - 1);
+            const sx = offsetX + (p[0] + Math.sin(t * 1.1 + u * 4.5) * 6 * u * swayFactor) * scale;
+            const sy = offsetY + (p[1] + Math.cos(t * 0.9 + u * 3.0) * 2 * u * swayFactor) * scale;
+            if (idx === 0) sceneCtx.moveTo(sx, sy);
+            else sceneCtx.lineTo(sx, sy);
+          });
+          for (let idx = bot.length - 1; idx >= 0; idx--) {
+            const p = bot[idx];
+            const u = idx / (bot.length - 1);
+            const sx = offsetX + (p[0] + Math.sin(t * 1.1 + u * 4.5) * 6 * u * swayFactor) * scale;
+            const sy = offsetY + (p[1] + Math.cos(t * 0.9 + u * 3.0) * 2 * u * swayFactor) * scale;
+            sceneCtx.lineTo(sx, sy);
+          }
+          sceneCtx.closePath();
+
+          const rg = sceneCtx.createLinearGradient(
+            offsetX + top[0][0] * scale,
+            offsetY + top[0][1] * scale,
+            offsetX + top[top.length - 1][0] * scale,
+            offsetY + top[top.length - 1][1] * scale
+          );
+          rg.addColorStop(0, rgbStr(ORGANZA_COLOR, sh.alpha * 1.45));
+          rg.addColorStop(0.5, rgbStr(ORGANZA_COLOR, sh.alpha * 0.72));
+          rg.addColorStop(0.84, rgbStr([255, 244, 224], sh.alpha * 1.5));
+          rg.addColorStop(1, rgbStr(ORGANZA_COLOR, sh.alpha * 0.95));
+          sceneCtx.fillStyle = rg;
+          sceneCtx.fill();
+
+          sceneCtx.strokeStyle = rgbStr([255, 238, 214], sh.alpha * 1.65);
+          sceneCtx.lineWidth = Math.max(0.8, scale * 1.2);
+          sceneCtx.stroke();
+        }
+
+        // Nó central do laço
+        const kx = offsetX + KNOT[0] * scale;
+        const ky = offsetY + KNOT[1] * scale;
+        const kg = sceneCtx.createRadialGradient(kx - 4 * scale, ky - 5 * scale, 2 * scale, kx, ky, 22 * scale);
+        kg.addColorStop(0, rgbStr([255, 220, 180], 0.96));
+        kg.addColorStop(1, rgbStr(KNOT_COLOR, 0.92));
+        sceneCtx.fillStyle = kg;
+        sceneCtx.beginPath();
+        sceneCtx.ellipse(kx, ky, 16 * scale, 20 * scale, 0, 0, Math.PI * 2);
+        sceneCtx.fill();
+
+        // 6. RASTRO LUMINOSO DA BORBOLETA VOANDO
+        const heroAnglePos = t * 0.24;
+        const heroX = 346 + Math.sin(heroAnglePos) * 285 + Math.sin(heroAnglePos * 2.1 + 0.5) * 65;
+        const heroY = 470 + Math.cos(heroAnglePos * 1.25) * 210 + Math.sin(heroAnglePos * 0.7) * 50;
+        const heroNextX = 346 + Math.sin(heroAnglePos + 0.04) * 285 + Math.sin((heroAnglePos + 0.04) * 2.1 + 0.5) * 65;
+        const heroNextY = 470 + Math.cos((heroAnglePos + 0.04) * 1.25) * 210 + Math.sin((heroAnglePos + 0.04) * 0.7) * 50;
+        const heroHeading = Math.atan2(heroNextY - heroY, heroNextX - heroX) + Math.PI * 0.5;
+
+        if (!heroTrailHistory.length || Math.hypot(heroX - heroTrailHistory[0].x, heroY - heroTrailHistory[0].y) > 4) {
+          heroTrailHistory.unshift({ x: heroX, y: heroY });
+          if (heroTrailHistory.length > 42) heroTrailHistory.pop();
+        }
+
+        for (let i = 0; i < heroTrailHistory.length; i++) {
+          const u = i / Math.max(1, heroTrailHistory.length - 1);
+          const p = heroTrailHistory[i];
+          const pulse = 0.55 + 0.45 * Math.sin(t * 3.5 - u * 8);
+          const tx = offsetX + (p.x + Math.sin(t * 1.4 + i) * (1.5 + 5 * u)) * scale;
+          const ty = offsetY + (p.y + Math.cos(t * 1.2 + i * 0.7) * (1.5 + 6 * u) + u * 16) * scale;
+          const trR = (1.5 + (1 - u) * 3.2) * scale * pulse;
+          const alpha = Math.pow(1 - u, 1.35) * 0.88 * pulse;
+          const g = sceneCtx.createRadialGradient(tx, ty, 0, tx, ty, trR * 2.2);
+          g.addColorStop(0, rgbStr(DUST_COLOR, alpha));
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          sceneCtx.fillStyle = g;
+          sceneCtx.beginPath();
+          sceneCtx.arc(tx, ty, trR * 2.2, 0, Math.PI * 2);
+          sceneCtx.fill();
+        }
+
+        // 7. BORBOLETAS GRANDES
+        for (let idx = 0; idx < BUTTERFLIES.length; idx++) {
+          const b = BUTTERFLIES[idx];
+          if (idx === 2) {
+            const flap = Math.sin(t * 5.2 + b.phase);
+            const wingScale = 0.34 + 0.66 * Math.abs(Math.cos(flap * 0.75));
+            drawButterfly(sceneCtx, offsetX + heroX * scale, offsetY + heroY * scale, b.size * scale, heroHeading, wingScale, b.tint, 1.0);
+          } else {
+            const flap = Math.sin(t * 2.4 + b.phase);
+            const wingScale = 0.45 + 0.55 * Math.abs(Math.cos(flap * 0.45));
+            const fx = Math.sin(t * 0.55 + b.phase) * 18;
+            const fy = Math.cos(t * 0.45 + b.phase * 1.2) * 12;
+            const ang = b.angle + Math.sin(t * 0.6 + b.phase) * 0.14;
+            drawButterfly(sceneCtx, offsetX + (b.x + fx) * scale, offsetY + (b.y + fy) * scale, b.size * scale, ang, wingScale, b.tint, 0.94);
+          }
+        }
+
+        // 8. BORBOLETAS PEQUENAS VOANDO PELA TELA
+        for (const b of FREED) {
+          const flap = Math.sin(t * b.flapSpeed + b.phase);
+          const wingScale = 0.32 + 0.68 * Math.abs(Math.cos(flap * 0.78));
+          const x0 = b.x + Math.sin(t * b.freqX + b.phase) * b.orbitX;
+          const y0 = b.y + Math.cos(t * b.freqY + b.phase * 1.3) * b.orbitY;
+          const x1 = b.x + Math.sin((t + 0.08) * b.freqX + b.phase) * b.orbitX;
+          const y1 = b.y + Math.cos((t + 0.08) * b.freqY + b.phase * 1.3) * b.orbitY;
+          const heading = Math.atan2(y1 - y0, x1 - x0) + Math.PI * 0.5;
+          drawButterfly(sceneCtx, offsetX + x0 * scale, offsetY + y0 * scale, b.size * scale, heading, wingScale, 0.75, b.fade);
+        }
+
+        // 9. POEIRA DOURADA SUBINDO
+        for (const d of DUST) {
+          const p = (t * d.speed + d.phase) % 1;
+          const alpha = Math.pow(Math.sin(p * Math.PI), 1.5) * 0.85;
+          const dx = offsetX + (d.baseX + Math.sin(t * 0.9 + d.phase * 10) * 18) * scale;
+          const dy = offsetY + (d.baseY - p * d.rise) * scale;
+          sceneCtx.fillStyle = rgbStr(DUST_COLOR, alpha);
+          sceneCtx.beginPath();
+          sceneCtx.arc(dx, dy, d.r * scale, 0, Math.PI * 2);
+          sceneCtx.fill();
+        }
+
+        // 10. BRILHOS EM ESTRELA
+        for (const sp of SPARKLES) {
+          const pulse = Math.pow(0.5 + 0.5 * Math.cos(t * sp.speed + sp.phase), 6);
+          if (pulse < 0.05) continue;
+          const sx = offsetX + sp.x * scale;
+          const sy = offsetY + sp.y * scale;
+          const arm = sp.reach * scale * pulse;
+          sceneCtx.strokeStyle = rgbStr(SPARKLE_COLOR, pulse * 0.9);
+          sceneCtx.lineWidth = Math.max(0.8, 1.3 * scale);
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(sx - arm, sy);
+          sceneCtx.lineTo(sx + arm, sy);
+          sceneCtx.moveTo(sx, sy - arm);
+          sceneCtx.lineTo(sx, sy + arm);
+          sceneCtx.stroke();
+        }
+
+        // 11. LUZ FRACTURAL (feixes volumétricos e refração prismática suave)
+        sceneCtx.save();
+        sceneCtx.globalCompositeOperation = "screen";
+        const fracOriginX = offsetX + 346 * scale;
+        const fracOriginY = offsetY + 410 * scale;
+        const rayCount = 9;
+        for (let i = 0; i < rayCount; i++) {
+          const fracAngle = -Math.PI * 0.85 + (i / (rayCount - 1)) * Math.PI * 0.72 + Math.sin(t * 0.22 + i * 1.4) * 0.05;
+          const rayLen = scale * (380 + 160 * Math.sin(t * 0.35 + i * 2.1));
+          const spread = 0.045 + 0.025 * Math.cos(t * 0.4 + i);
+          const x1 = fracOriginX + Math.cos(fracAngle - spread) * rayLen;
+          const y1 = fracOriginY + Math.sin(fracAngle - spread) * rayLen;
+          const x2 = fracOriginX + Math.cos(fracAngle + spread) * rayLen;
+          const y2 = fracOriginY + Math.sin(fracAngle + spread) * rayLen;
+
+          const rg = sceneCtx.createLinearGradient(fracOriginX, fracOriginY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
+          const hueShift = i % 3 === 0 ? "rgba(255, 224, 178, 0.09)" : i % 3 === 1 ? "rgba(255, 192, 134, 0.07)" : "rgba(218, 228, 255, 0.06)";
+          rg.addColorStop(0, hueShift);
+          rg.addColorStop(0.55, "rgba(255, 206, 152, 0.03)");
+          rg.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+          sceneCtx.fillStyle = rg;
+          sceneCtx.beginPath();
+          sceneCtx.moveTo(fracOriginX, fracOriginY);
+          sceneCtx.lineTo(x1, y1);
+          sceneCtx.lineTo(x2, y2);
+          sceneCtx.closePath();
+          sceneCtx.fill();
+        }
+        sceneCtx.restore();
+
+        // Gera bloom suave em baixa resolução
+        bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+        bloomCtx.filter = "blur(8px)";
+        bloomCtx.drawImage(sceneCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+        bloomCtx.filter = "none";
+
+        // Composição final no canvas principal
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(sceneCanvas, 0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = 0.42;
+        ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+
+      // Loop de animação
+      let running = true;
+      let elapsed = 0;
+      let lastTime = performance.now();
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) * 0.001);
+        lastTime = now;
+        if (running) {
+          elapsed += dt;
+        }
+        render(elapsed);
+        requestAnimationFrame(loop);
+      }
+
+      toggleBtn.addEventListener("click", () => {
+        running = !running;
+        toggleBtn.textContent = running ? "Pausar" : "Continuar";
+      });
+
+      saveBtn.addEventListener("click", () => {
+        const out = document.createElement("canvas");
+        out.width = canvas.width;
+        out.height = canvas.height;
+        const octx = out.getContext("2d");
+        octx.drawImage(canvas, 0, 0);
+
+        // Desenha o título "Para você, Isa" no PNG salvo
+        octx.save();
+        octx.font = `italic 400 ${Math.round(Math.min(viewW * 0.055, 62) * dpr)}px "Cormorant Garamond", Georgia, serif`;
+        octx.fillStyle = "rgba(255, 240, 222, 0.96)";
+        octx.textAlign = "center";
+        octx.shadowColor = "rgba(255, 198, 128, 0.5)";
+        octx.shadowBlur = 18 * dpr;
+        octx.fillText("Para você, Isa", out.width * 0.5, Math.max(48, viewH * 0.08) * dpr);
+        octx.restore();
+
+        const link = document.createElement("a");
+        link.download = "para-voce-isa.png";
+        link.href = out.toDataURL("image/png");
+        link.click();
+      });
+
+      window.addEventListener("resize", resize);
+      window.addEventListener("load", () => {
+        resize();
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+      });
+      resize();
+    })();
+  </script>
+</body>
+</html>
